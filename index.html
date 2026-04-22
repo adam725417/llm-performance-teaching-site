@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>重新看懂 LLM 效能</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <div class="eyebrow"></div>
+        <h1>重新看懂 LLM 效能：從推理流程到模型壓縮</h1>
+      </div>
+      <div class="top-note"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-left">
+        <span class="pill">LLM 效能解密</span>
+        <h2>為什麼同樣都是 LLM，<br><span class="accent">有的像即時對話，</span><br>有的卻像在發呆？</h2>
+        <p>
+          重新理解 LLM 推理流程、KV Cache、
+          效能指標與模型壓縮，從「會用模型」走向「看懂模型為什麼快或慢」。
+        </p>
+        <div class="feature-grid">
+          <div class="feature-card"><div class="icon">⏱️</div><strong>TTFT / TPOT</strong><span>先看感受速度</span></div>
+          <div class="feature-card"><div class="icon">🗂️</div><strong>KV Cache</strong><span>再看顯存壓力</span></div>
+          <div class="feature-card"><div class="icon">🧱</div><strong>量化 / 壓縮</strong><span>最後看怎麼裝得下</span></div>
+        </div>
+      </div>
+      <div class="hero-chat dark-card">
+        <div class="chat-title">課堂問答</div>
+        <div class="bubble left delay-1">老師，我明明都用同一個模型，為什麼有時候第一個字很久才出來？</div>
+        <div class="bubble right delay-2">因為你看到的不只是「模型大小」，還有預填充、解碼、KV Cache、顯存、排程與吞吐量。</div>
+        <div class="bubble left delay-3">所以，生成式 AI 的下一堂課，不只是 Prompt，而是要開始看懂效能？</div>
+        <div class="bubble right green delay-4">沒錯。今天我們要把「模型為什麼快、慢、貴、卡」全部拆開來看。</div>
+      </div>
+    </section>
+
+    <section class="content-section">
+      <div class="section-eyebrow">1. LLM的推論流程</div>
+      <h3>將LLM的推論拆成兩段式：預填充 Prefill 與 解碼 Decode</h3>
+      <p class="section-desc">
+        LLM 推論可以拆成兩個階段：前面是把整段輸入吃進去的預填充，後面是一個 token 一個 token 生成答案的解碼。
+        Tip：這兩段關心的硬體瓶頸不一樣。
+      </p>
+      <div class="question-box">
+        <div class="box-title">提問互動</div>
+        <p>你覺得「會拖慢第一個字」，比較像發生在預填充，還是解碼？為什麼？</p>
+      </div>
+	  
+	  <figure class="image-block card">
+		  <img src="1.jpg" alt="LLM 預填充與解碼流程示意圖">
+		  <figcaption>
+			圖解：預填充階段會先處理整段輸入；解碼階段則是一個 token 一個 token 生成。
+		  </figcaption>
+	  </figure>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="tab-row">
+            <button class="tab-btn active" data-tab="prefill">預填充階段</button>
+            <button class="tab-btn" data-tab="decode">解碼階段</button>
+          </div>
+
+          <div id="prefill-panel" class="tab-panel active">
+            <div class="highlight-box prefill">
+              <strong>白話理解</strong>
+              <p>像考生先把題目全部看完、畫重點、建立脈絡。Prompt 越長，這一段越花時間。</p>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-card"><strong>更吃算力</strong><span>因為要一次處理很多輸入 token</span></div>
+              <div class="mini-card"><strong>更在意批次 token 數</strong><span>batch 越大，前段吞吐越重要</span></div>
+              <div class="mini-card"><strong>影響 TTFT</strong><span>首字慢常常是前段太重</span></div>
+            </div>
+          </div>
+
+          <div id="decode-panel" class="tab-panel">
+            <div class="highlight-box decode">
+              <strong>白話理解</strong>
+              <p>像考生開始一個字一個字往下寫答案。這時要一直參考前面內容，所以顯存與 KV Cache 壓力會更明顯。</p>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-card"><strong>更吃顯存</strong><span>上下文越長，快取越大</span></div>
+              <div class="mini-card"><strong>影響 TPOT / ITL</strong><span>每個 token 間隔是否順</span></div>
+              <div class="mini-card"><strong>依賴 KV Cache</strong><span>每次生成都要用到歷史資訊</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dark-card">
+          <div class="box-title white"></div>
+          <div class="stack-card">預填充：像學生先把題目、附件、參考資料整批看完。</div>
+          <div class="stack-arrow">↓</div>
+          <div class="stack-card blue">解碼：像學生根據前面理解，一句一句寫出答案。</div>
+          <div class="teacher-quote dark-quote">
+            Tip：<br>
+            「長 prompt 常常拖慢第一個字，長回答常常拖慢整段生成。前者多半在預填充，後者多半在解碼。」
+          </div>
+        </div>
+      </div>
+	  
+	  
+		<figure class="image-block card">
+		  <img src="2.jpg" alt="LLM 推論過程 預填充、解碼階段顯存需求">
+		  <figcaption>
+			圖解：解碼階段需要更多的顯存。
+		  </figcaption>
+		  <img src="3.jpg" alt="LLM 推論過程 預填充、解碼階段顯存需求">
+		  <figcaption>
+			圖解：預填充階段需要更多的算力。
+		  </figcaption>
+		</figure>
+		
+		
+	  
+    </section>
+
+    <section class="content-section">
+      <div class="section-eyebrow">2. QKV 與 KV Cache</div>
+	  <figure class="image-block card">
+		  <img src="4.jpg" alt="LLM 推論過程 預填充、解碼階段顯存需求">
+		  <figcaption>
+			圖解：預填充、解碼、KV Cache的應用。
+		  </figcaption>
+		</figure>
+      <h3>Q、K、V 為什麼重要？為什麼只快取 K / V？</h3>
+      <p class="section-desc">
+        Q 可以想成當前 token 提出的問題，K 像索引，V 像內容。到了生成階段，新 token 的 Query 每次都不同，但歷史 token 的 Key / Value 可以重複利用，所以才需要 KV Cache。
+      </p>
+	  
+	  <p class="section-desc">
+	  你可以用這個 prompt 來理解：<b>「小明昨天去圖書館借了一本關於人工智慧的書，今天老師上課問：『小明昨天去哪裡？』請回答。」</b><br>
+	  當模型準備回答「圖書館」時，<b>Q</b> 就像現在正在問的問題：我要找「昨天去哪裡」的線索；<br>
+	  <b>K</b> 像前面每個 token 給自己的索引標籤，告訴模型自己是人物、時間、地點還是主題；<br>
+	  <b>V</b> 則是那個 token 真正能提供的內容。<br>
+	  所以模型會發現「圖書館」這個位置最值得注意，因為它的 K 和目前問題最匹配，而它的 V 則提供了真正的答案內容。<br>
+	  到了生成階段，新 token 的 <b>Query</b> 每次都不同，但歷史 token 的 <b>Key / Value</b> 可以重複利用，所以才需要 <b>KV Cache</b>。
+	  </p>
+      
+      <div class="question-box">
+        <div class="box-title">提問互動</div>
+        <p>為什麼生成下一個 token 時，Q 要重算，但 K / V 比較適合快取？</p>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="qkv-grid">
+            <div class="qkv-card"><div class="letter">Q</div><strong>Query</strong><span>現在這個 token 想問什麼</span></div>
+            <div class="qkv-card"><div class="letter">K</div><strong>Key</strong><span>過去 token 的索引標記</span></div>
+            <div class="qkv-card"><div class="letter">V</div><strong>Value</strong><span>過去 token 的實際內容</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="box-title">KV Cache 為什麼省時間？</div>
+          <div class="step-list">
+            <div class="step-item"><span>1</span><p>先把輸入 prompt 的 K / V 建好。</p></div>
+            <div class="step-item"><span>2</span><p>生成新 token 時，只要算新的 Q，再去對照之前存好的 K / V。</p></div>
+            <div class="step-item"><span>3</span><p>把新 token 的 K / V 也補進快取，供下一輪使用。</p></div>
+            <div class="step-item"><span>4</span><p>上下文越長，快取越大，所以後面會變成顯存問題。</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section">
+      <div class="section-eyebrow">3. 記憶體占用</div>
+      <h3>用一個例子看懂：KV Cache 為什麼會把顯存吃掉</h3>
+      
+      <div class="question-box">
+        <div class="box-title">提問互動</div>
+        <p>如果今天模型本體裝得下，但一到長上下文就爆顯存，你覺得最可能是哪一塊在膨脹？</p>
+      </div>
+
+		<div class="two-col">
+		  <div class="card">
+			<div class="slider-grid">
+			  <label>序列長度 n <span id="seqVal">1000</span><input id="seqLen" type="range" min="100" max="128000" step="100" value="1000"></label>
+			  <label>層數 l <span id="layerVal">32</span><input id="layers" type="range" min="1" max="80" step="1" value="32"></label>
+			  <label>Batch size b <span id="batchVal">1</span><input id="batch" type="range" min="1" max="32" step="1" value="1"></label>
+			  <label>Attention heads h <span id="headVal">32</span><input id="heads" type="range" min="1" max="64" step="1" value="32"></label>
+			  <label>Head dim dk <span id="headDimVal">128</span><input id="headDim" type="range" min="32" max="256" step="32" value="128"></label>
+			  <label>每元素位元組 P <span id="precisionVal">2</span><input id="precision" type="range" min="1" max="4" step="1" value="2"></label>
+			</div>
+
+			<div class="highlight-note" style="margin-top: 16px;">
+			  <strong>什麼時候會增長？</strong>
+			  <ul>
+				<li><b>n</b>：prompt 變長、對話變長、RAG 塞更多內容時</li>
+				<li><b>b</b>：同時請求變多、並發變高時</li>
+				<li><b>l / h / dk</b>：換更大模型時通常會變大</li>
+				<li><b>P</b>：改用更高精度時會變大，例如 FP16 → FP32</li>
+			  </ul>
+			</div>
+		  </div>
+
+		  <div class="dark-card">
+			<div class="box-title white">互動估算結果</div>
+			<div class="big-number" id="kvMb">500.0 MB</div>
+			<div class="formula">KV Cache ≈ 2 × l × b × h × n × dk × P</div>
+			<div class="metric-grid">
+			  <div class="dark-mini"><strong>當前解讀</strong><span>上下文越長、batch 越大、層數越多，快取近似線性膨脹。</span></div>
+			  <div class="dark-mini"><strong>Tip :</strong><span>模型本體顯存 + KV Cache + 其他暫存，才是實際 GPU 壓力。</span></div>
+			</div>
+		  </div>
+		</div>
+      </div>
+    </section>
+
+    <section class="content-section">
+	  <div class="section-eyebrow">4. CPU 到 GPU</div>
+	  <h3>記憶體中的資料，怎麼交給 GPU 運算？</h3>
+
+	  <div class="question-box">
+		<div class="box-title">提問互動</div>
+		<p>如果 GPU 核心很強，但資料一直在主記憶體、HBM、SRAM 之間來回搬，你覺得瓶頸會比較像是「算不動」還是「搬太慢」？</p>
+	  </div>
+
+	  <div class="card">
+		<div class="flow-grid">
+		  <div class="flow-card"><div class="flow-icon">🖥️</div><strong>CPU / Host</strong><span>發指令、啟動 DMA、安排資料搬運</span></div>
+		  <div class="flow-card"><div class="flow-icon">💾</div><strong>系統主記憶體</strong><span>先放模型檔、輸入資料與結果</span></div>
+		  <div class="flow-card"><div class="flow-icon">📦</div><strong>GPU HBM</strong><span>容量大、頻寬高，但延遲相對高</span></div>
+		  <div class="flow-card"><div class="flow-icon">⚡</div><strong>SRAM / Shared Memory</strong><span>很快，但很小，適合暫存熱資料</span></div>
+		  <div class="flow-card"><div class="flow-icon">🧠</div><strong>SM / 核心運算</strong><span>真正做矩陣計算與注意力運算</span></div>
+		</div>
+
+		<div class="highlight-note" style="margin-top: 18px;">
+		  <strong>案例說明</strong>
+		  <p>
+			假設你送出一個 prompt：<b>「請幫我摘要 20 頁會議逐字稿，並列出 3 個重點。」</b>
+			電腦的運作流程：
+		  </p>
+		  <ul>
+			<li><b>CPU</b> 先收到請求，做 tokenizer，整理這次要送進模型的資料</li>
+			<li><b>系統主記憶體</b> 先放輸入 token、模型資料與中間結果</li>
+			<li>接著資料透過匯流排送進 <b>GPU HBM</b>，也就是顯卡的大工作台</li>
+			<li>真正要算 attention / FFN 時，常用的小塊資料會再搬進 <b>SRAM / Shared Memory</b></li>
+			<li>最後才交給 <b>SM / 核心運算</b> 去做矩陣乘法、注意力運算與生成下一個 token</li>
+		  </ul>
+		  <p>
+			所以這一段的關鍵不是「GPU 有沒有在算」，而是：<b>資料有沒有被有效率地搬到對的位置</b>。
+		  </p>
+		</div>
+
+		<div class="highlight-note" style="margin-top: 18px;">
+		  <strong>以 ASUS 華碩 Dual GeForce RTX™ 5060 Ti 16GB GDDR7 OC 為例</strong>
+		  <ul>
+			<li><b>PCIe 5.0</b>：可以把它想成 CPU / 主記憶體 把資料送進 GPU 的高速通道</li>
+			<li><b>16GB GDDR7</b>：對照圖中的 <b>GPU HBM</b> 概念，也就是顯卡主要拿來放模型、KV Cache 與其他暫存的顯存</li>
+			<li><b>4608 CUDA Cores</b>：可以對照圖中的 <b>SM / 核心運算</b> 概念，代表真正負責計算的運算資源</li>
+			<li><b>28 Gbps / 128-bit</b>：「顯存讀寫速度與通道寬度」，也就是資料在 GPU 內部能多快被拿來用</li>
+			<li><b>OC mode 2632 MHz</b>：核心時脈</li>
+		  </ul>
+		</div>
+
+		<div class="highlight-note" style="margin-top: 18px;">
+		  <strong>Tip :</strong>
+		  <p>
+			可以把 CPU 想成調度員，主記憶體像倉庫，HBM 像 GPU 的大工作台，SRAM 像工作台旁邊的小工具盤，
+			SM 才是實際施工的工人。資料搬來搬去如果太頻繁，就算工人很強，整體也會慢。
+		  </p>
+		</div>
+	  </div>
+	</section>
+
+    <section class="content-section">
+	  <div class="section-eyebrow">5. KV Cache 優化</div>
+	  <h3>如果瓶頸在 KV Cache，可以怎麼優化？</h3>
+
+	  <div class="question-box">
+		<div class="box-title">提問互動</div>
+		<p>如果你的問題是顯存不夠，你會先選「壓小體積」、還是「提高吞吐量」？為什麼？</p>
+	  </div>
+
+	  <div class="triple-grid">
+		<div class="card">
+		  <strong>壓小體積</strong>
+		  <p>先讓 KV Cache 本身變小，減少顯存壓力。</p>
+		  <ul>
+			<li><b>常見手段：</b>INT8 / INT4 量化、限制上下文長度、滑動視窗、摘要舊對話</li>
+			<li><b>適合情境：</b>模型本體裝得下，但一到長上下文就爆顯存</li>
+		  </ul>
+		</div>
+
+		<div class="card">
+		  <strong>提升 IO 效率</strong>
+		  <p>減少 HBM 與 SRAM 之間反覆搬運，讓熱資料留在更快的地方。</p>
+		  <ul>
+			<li><b>常見手段：</b>FlashAttention、Kernel Fusion、Tiling、IO-aware attention</li>
+			<li><b>適合情境：</b>GPU 很強，但回覆還是卡，問題比較像「搬太慢」</li>
+		  </ul>
+		</div>
+
+		<div class="card">
+		  <strong>改善存取與排程</strong>
+		  <p>讓不同請求的快取更容易管理，減少碎片與等待。</p>
+		  <ul>
+			<li><b>常見手段：</b>PagedAttention、Continuous Batching、block-based cache management</li>
+			<li><b>適合情境：</b>少量請求很順，但多人同時使用時效能明顯下降</li>
+		  </ul>
+		</div>
+	  </div>
+	</section>
+
+    <section class="content-section">
+      <div class="section-eyebrow">6. 效能指標與 Benchmark</div>
+      <h3>TTFT、TPOT、端到端延遲、TPS，到底該怎麼調整？</h3>
+      <p class="section-desc">
+        這裡做成小型 benchmark 模擬器。可以調 prompt 長度、輸出長度與並發數，就能直接看到不同指標如何改變，並理解 SLO 為什麼一定要跟業務場景綁在一起。
+      </p>
+      <div class="teacher-box">
+        <div class="box-title"></div>
+		<ul>
+		  <li><b>TTFT</b> = <i>Time To First Token</i>：第一個 token 產生時間</li>
+		  <li><b>TPOT</b> = <i>Time Per Output Token</i>：每個輸出 token 的平均時間</li>
+		  <li><b>ITL</b> = <i>Inter-Token Latency</i>：token 間延遲</li>
+		  <li><b>End-to-end latency</b>：端到端延遲</li>
+		  <li><b>TPS</b> = <i>Tokens Per Second</i>：每秒處理 token 數</li>
+		  <li><b>SLO</b> = <i>Service Level Objective</i>：服務水準目標</li>
+		</ul>
+      </div>
+      <div class="question-box">
+        <div class="box-title">提問互動</div>
+        <p>如果今天是客服聊天機器人，TTFT 和 TPS 哪一個應該優先？如果是夜間批次報表，答案會改變嗎？</p>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="slider-grid">
+            <label>Prompt tokens <span id="promptVal">1200</span><input id="promptTokens" type="range" min="50" max="8000" step="50" value="1200"></label>
+            <label>Output tokens <span id="outputVal">180</span><input id="outputTokens" type="range" min="20" max="1000" step="10" value="180"></label>
+            <label>Concurrency <span id="concVal">4</span><input id="concurrency" type="range" min="1" max="16" step="1" value="4"></label>
+          </div>
+
+          <div class="mode-row">
+            <button class="mode-btn active" data-mode="chat">即時聊天</button>
+            <button class="mode-btn" data-mode="copilot">寫作 / 助理</button>
+            <button class="mode-btn" data-mode="batch">批次任務</button>
+          </div>
+
+          
+        </div>
+
+        <div class="dark-card">
+          <div class="box-title white">簡單並發 benchmark 模擬</div>
+          <div class="metric-grid">
+            <div class="dark-mini"><strong>TTFT</strong><span id="ttftMetric">0s</span></div>
+            <div class="dark-mini"><strong>TPOT</strong><span id="tpotMetric">0s</span></div>
+            <div class="dark-mini"><strong>End-to-end</strong><span id="e2eMetric">0s</span></div>
+            <div class="dark-mini"><strong>TPS</strong><span id="tpsMetric">0</span></div>
+          </div>
+          <div class="slo-box">
+            <strong id="sloLabel">目前場景：即時聊天</strong>
+            <p id="sloText">SLO 建議：</p>
+            <span id="sloNote">聊天最怕第一個字太久才出來</span>
+          </div>
+          <div class="dark-quote">
+            請把並發拉高，再觀察 TTFT 與 TPS 的變化。Tip：高 TPS 不代表每位使用者都感覺快。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    
+  </main>
+
+
+  <script src="app.js"></script>
+</body>
+</html>
